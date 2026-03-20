@@ -11,10 +11,6 @@ Implemented Features:
 
 import sys
 import time
-import logging
-import json
-import uuid
-import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -188,7 +184,115 @@ async def observability_middleware(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     return response
 
-# --- ENDPOINTS ---
+
+# Error handling middleware
+@app.middleware("http")
+async def error_handling_middleware(request, call_next):
+    global ERROR_COUNT
+
+    try:
+        response = await call_next(request)
+
+        # Count 4xx and 5xx errors
+        if response.status_code >= 400:
+            ERROR_COUNT += 1
+            if PROMETHEUS_AVAILABLE:
+                ERROR_COUNTER.labels(
+                    endpoint=str(request.url.path), error_type=str(response.status_code)
+                ).inc()
+
+        return response
+
+    except Exception as e:
+        ERROR_COUNT += 1
+        if PROMETHEUS_AVAILABLE:
+            ERROR_COUNTER.labels(endpoint=str(request.url.path), error_type=type(e).__name__).inc()
+
+        # Return error response
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "Internal server error",
+                "message": str(e),
+                "timestamp": datetime.now().isoformat(),
+            },
+        )
+
+
+# Routes
+
+
+@app.get("/", response_class=HTMLResponse)
+async def root():
+    """Root endpoint with API information."""
+    return """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Bilingual NLP API</title>
+        <style>
+            body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+            .hero { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px; border-radius: 10px; text-align: center; margin-bottom: 30px; }
+            .endpoint { background: #f8f9fa; padding: 15px; margin: 10px 0; border-radius: 5px; border-left: 4px solid #007bff; }
+            .method { font-weight: bold; color: #007bff; }
+            code { background: #e9ecef; padding: 2px 6px; border-radius: 3px; font-family: 'Courier New', monospace; }
+        </style>
+    </head>
+    <body>
+        <div class="hero">
+            <h1>🌏 Bilingual NLP API</h1>
+            <p>Production-ready API for advanced Bangla-English text processing</p>
+        </div>
+
+        <h2>🚀 Quick Start</h2>
+
+        <div class="endpoint">
+            <div class="method">GET /health</div>
+            <p>Check server health and status</p>
+            <code>curl http://localhost:8000/health</code>
+        </div>
+
+        <div class="endpoint">
+            <div class="method">POST /detect-language</div>
+            <p>Detect language of text</p>
+            <code>curl -X POST "http://localhost:8000/detect-language" -H "Content-Type: application/json" -d '{"text": "Hello world"}'</code>
+        </div>
+
+        <div class="endpoint">
+            <div class="method">POST /translate</div>
+            <p>Translate text between languages</p>
+            <code>curl -X POST "http://localhost:8000/translate" -H "Content-Type: application/json" -d '{"text": "Hello world", "target_lang": "bn"}'</code>
+        </div>
+
+        <div class="endpoint">
+            <div class="method">POST /generate</div>
+            <p>Generate text using AI models</p>
+            <code>curl -X POST "http://localhost:8000/generate" -H "Content-Type: application/json" -d '{"prompt": "Write a story about friendship"}'</code>
+        </div>
+
+        <div class="endpoint">
+            <div class="method">POST /evaluate</div>
+            <p>Evaluate model outputs</p>
+            <code>curl -X POST "http://localhost:8000/evaluate" -H "Content-Type: application/json" -d '{"task": "translation", "references": ["Hello"], "candidates": ["Hello"]}'</code>
+        </div>
+
+        <h2>📚 Documentation</h2>
+        <p><a href="/docs">Interactive API Documentation (Swagger/ReDoc)</a></p>
+        <p><a href="/redoc">Alternative API Documentation</a></p>
+
+        <h2>🔧 Features</h2>
+        <ul>
+            <li>🚀 High-performance async API</li>
+            <li>🌍 Bilingual Bangla-English support</li>
+            <li>🤖 State-of-the-art transformer models</li>
+            <li>📊 Comprehensive evaluation metrics</li>
+            <li>🛡️ Production-ready with monitoring</li>
+            <li>🔒 Type-safe with Pydantic validation</li>
+        </ul>
+    </body>
+    </html>
+    """
+
 
 @app.get("/health", response_model=HealthResponse)
 async def health():
@@ -304,6 +408,41 @@ async def root():
         "metrics": "/metrics",
         "status": "Enterprise Ready"
     }
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    return app
+
+
+def run_server(host: str = "localhost", port: int = 8000, workers: int = 1, reload: bool = False):
+    """Run the FastAPI server."""
+    # Use configuration defaults when available and arguments are not explicitly overridden
+    if BILINGUAL_AVAILABLE:
+        try:
+            settings = get_settings()
+            if host == "localhost":
+                host = settings.api.host
+            if port == 8000:
+                port = settings.api.port
+            if workers == 1:
+                workers = settings.api.workers
+        except Exception:
+            pass
+
+    print(f"🚀 Starting server on {host}:{port}")
+    print(f"📚 API docs available at: http://{host}:{port}/docs")
+    print(f"🔍 Health check: http://{host}:{port}/health")
+
+    uvicorn.run(
+        "bilingual.server:app",
+        host=host,
+        port=port,
+        workers=workers,
+        reload=reload,
+        log_level="info",
+    )
+
 
 if __name__ == "__main__":
     # Record start time for uptime tracking

@@ -31,7 +31,35 @@ def load_model_from_name(
         Loaded model instance from manager cache
     """
     try:
-        # Map device if provided, else manager handles it
+        return _load_from_hub(model_name, cache_dir=cache_dir, device=device, **kwargs)
+    except Exception as e:
+        warnings.warn(f"Could not load model from hub: {e}")
+
+    # Model not found - return placeholder
+    warnings.warn(
+        f"Model '{model_name}' not found. Returning placeholder model. "
+        "Train and save a model first, or specify a valid model path. "
+        "Use bilingual.api.list_available_models() to inspect local models."
+    )
+    return PlaceholderModel(model_name)
+
+
+def _load_local_model(model_path: str, device: Optional[str] = None, **kwargs) -> Any:
+    """Load a model from a local path."""
+    # Determine model type from path/config
+    # For now, return a placeholder
+    return PlaceholderModel(model_path)
+
+
+def _load_from_hub(
+    model_name: str, cache_dir: Optional[str] = None, device: Optional[str] = None, **kwargs
+) -> Any:
+    """Load a model from Hugging Face Hub or other remote source."""
+    try:
+        from transformers import AutoModel
+
+        model = AutoModel.from_pretrained(model_name, cache_dir=cache_dir, **kwargs)
+
         if device:
             model_manager.device = device
             
