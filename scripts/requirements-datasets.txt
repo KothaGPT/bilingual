@@ -2,7 +2,7 @@
 requests>=2.25.1
 datasets>=2.0.0
 tqdm>=4.60.0
-huggingface-hub>=0.4.0
+huggingface-hub>=1.8.0
 sentencepiece>=0.1.96
 sacremoses>=0.0.46
 
