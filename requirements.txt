@@ -32,7 +32,7 @@ gradio>=4.0.0
 # Text processing and utilities
 beautifulsoup4>=4.11.0
 lxml>=4.9.0
-fake-useragent>=1.2.0
+fake-useragent>=2.2.0
 wikiextractor>=3.0.6
 indic-nlp-library>=0.92
 nltk>=3.8.0
